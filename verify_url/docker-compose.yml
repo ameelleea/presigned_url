@@ -1,0 +1,15 @@
+services:
+  nginx:
+    container_name: verify-server
+    image: nginx:1.27.5
+    network_mode: "host" 
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./nginx/njs/:/etc/nginx/njs/:ro
+      - ./nginx/html/:/etc/nginx/html:ro
+      - ./nginx/keys/:/var/lib/nginx/keys:rw
+      - /etc/hosts:/etc/hosts:ro
+      - ./nginx/certs:/etc/nginx/certs:ro
+    #ports:
+    #  - "80:80"
+

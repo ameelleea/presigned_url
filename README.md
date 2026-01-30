@@ -1,0 +1,165 @@
+# Proof-of-concept for secure access via Presigned URLs
+
+## Description
+This project provides tools to sign urls and verify that the signature and query parameters are valid. It is divided into two modules:
+
+### Signing Service (sign_url)
+This is the module that signs the urls. It is a Python CLI application that takes a url and returns it signed, using one of four services:
+<ul>
+<li>GCS (Google Cloud Storage)</li>
+<li>Amazon AWS S3</li>
+<li>Openstack Swift</li>
+<li>Custom. This is a service that isn't tied to any organizations, and signs any url using the RSA-PSS algorithm.</li>
+</ul>
+Further instructions on how to use this module can be found in the <b>Usage</b> section.
+
+### Verification Server (verify_url)
+This module is responsible for validating the signature and data of the signed url. It works exclusively with urls signed with the custom service.
+
+
+## Installation
+You can install the sign_url module in two ways:
+1) Directly from the repository:
+<pre lang="bash"> pip install git+https://baltig.infn.it/mbalducc/presigned_url.git#subdirectory=sign_url </pre>
+
+2) By cloning the repository, then navigating to subfolder sign_url and installing the package with
+<pre lang="markdown"> pip install .</pre>
+
+Both methods will install all of the required dependencies automatically.
+
+## Virtual Environment Setup
+
+It is strongly recommended to install the package inside a Python virtual environment to avoid dependency conflicts.
+
+After cloning the repository, navigate to the project root directory (`/presigned_url`) and create a virtual environment with the following command:
+
+```bash
+python3 -m venv venv
+```
+
+Once the virtual environment has been created, activate it according to your operating system:
+
+### Linux / macOS
+```bash
+source venv/bin/activate
+```
+
+### Windows (PowerShell)
+```powershell
+venv\Scripts\Activate.ps1
+```
+
+### Windows (Command Prompt)
+```cmd
+venv\Scripts\activate.bat
+```
+
+After activation, all Python dependencies will be installed and managed within the virtual environment.
+
+
+## Usage
+### Signing Service:
+The signing service exposes a command-line interface, which allows managing signing keys, registering external services, and generating presigned URLs.
+
+#### Setup
+```cmd
+signing-service setup
+```
+
+Initializes the application by creating the required internal resources and generating a new RSA key pair used for URL signing.
+
+This command must be executed once before using any other functionality.
+
+#### Register Client
+```cmd
+signing-service add-client <service> <json_file> <clientid>
+```
+
+Registers a new signing client for an external service. Supported services are GCS, S3 and Swift.
+
+Arguments:
+
+- service: The target service for which the credentials are registered
+(e.g. s3, gcs, custom)
+
+- json_file: Path to a JSON file containing the credentials required by the service
+
+- clientid: Identifier under which the credentials will be stored
+
+The command validates the existence and correctness of the JSON file before registering the client.
+
+Example:
+
+```cmd
+signing-service add-client s3 aws_credentials.json my-s3-client
+```
+
+#### Rotate Signing Keys
+```cmd
+signing-service rotate-keys
+```
+
+Generates a new RSA key pair, replacing the currently active one.
+
+#### Generate Presigned URL
+```cmd
+signing-service signurl <url> <method> [OPTIONS]
+```
+
+Generates a presigned URL for a given resource and HTTP method.
+
+Arguments:
+
+- url: The resource URL to be signed
+
+- method: HTTP method associated with the request (GET, PUT, DELETE)
+
+Options:
+
+- --lifetime: Validity of the signed URL in seconds (default: 600)
+
+- --service: Service used to sign the URL (default: custom)
+
+- --signer-id: Identifier of the registered client credentials to use (for external services)
+
+Example:
+```cmd
+signing-service signurl \
+  https://example.com/resource \
+  GET \
+  --lifetime 300 \
+  --service s3 \
+  --signer-id my-s3-client
+```
+
+The command outputs a time-limited, signed URL that can be used to securely access the specified resource.
+
+### Verification Server
+
+This module exposes an Nginx-based verification server used to validate a previously generated presigned URL and grant access to the requested resource.
+The server is deployed using a Docker container.
+
+To start the server, after cloning the repository, navigate to the verify_url directory and build the container:
+
+```cmd
+docker compose up --build
+```
+
+To verify a presigned URL, it must be sent to the Nginx server via a POST request.
+Both the URL and any optional payload data are included in the request body as a JSON object.
+
+Example request:
+
+```cmd
+curl -X POST http://localhost/secure \
+  -d '{ "url": "[url]", "data": "data" }'
+```
+
+If the signature is valid and the URL has not expired, the server grants access to the requested resource.
+
+#### Note:
+In order for the server to correctly validate the cryptographic signature, the public key generated by the signing service must be manually copied into the following path:
+verify_url/nginx/keys
+
+## Project status
+Developing.
